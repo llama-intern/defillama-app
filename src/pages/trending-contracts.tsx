@@ -11,67 +11,13 @@ import { LocalLoader } from '~/components/Loaders'
 import { PercentChange } from '~/components/PercentChange'
 import { VirtualTable } from '~/components/Table/Table'
 import { TagGroup } from '~/components/TagGroup'
+import { fetchTrendingContracts, type TrendingContract } from '~/containers/TrendingContracts/api'
 import Layout from '~/layout'
-import { fetchJson } from '~/utils/async'
-
-const valueToFilter = {
-	'1d': 'day',
-	'7d': 'week',
-	'30d': 'month'
-}
 
 const TIME_VALUES = ['1d', '7d', '30d'] as const
 const CHAIN_VALUES = ['Ethereum', 'Arbitrum', 'Polygon', 'Optimism', 'Base'] as const
 
-interface ITrendingContracts {
-	accounts_percentage_growth: number
-	active_accounts: number
-	contract: string
-	gas_spend: number
-	gas_spend_percentage_growth: number
-	txns: number
-	txns_percentage_growth: number
-	name?: string
-}
-
-const columnHelper = createColumnHelper<ITrendingContracts>()
-
-async function getContracts(chain: string, time: string) {
-	return await fetchJson(
-		`https://trending-contracts-api.onrender.com/${chain}_tc/${valueToFilter[time] || valueToFilter['1d']}`
-	).then(async (r) => {
-		return {
-			results: await Promise.all(
-				r.map(async (contract) => {
-					let name = contract.name ? { name: contract.name } : undefined
-					if (!name) {
-						try {
-							name = await fetchJson(
-								`https://raw.githubusercontent.com/verynifty/RolodETH/main/data/${contract.contract.toLowerCase()}`
-							)
-							if (name.name === undefined) {
-								throw new Error('RolodETH: No name')
-							}
-						} catch {
-							try {
-								name = await fetchJson(`https://api.llama.fi/contractName2/${chain}/${contract.contract.toLowerCase()}`)
-								if (name.name === '') {
-									throw new Error('Etherescan: Contract not verified')
-								}
-							} catch {
-								name = undefined
-							}
-						}
-					}
-					return {
-						...contract,
-						name: name?.name
-					}
-				})
-			)
-		}
-	})
-}
+const columnHelper = createColumnHelper<TrendingContract>()
 
 export default function TrendingContracts() {
 	const [sorting, setSorting] = useState<SortingState>([{ desc: true, id: 'gas_spend' }])
@@ -85,7 +31,7 @@ export default function TrendingContracts() {
 
 	const { data, isLoading, error } = useQuery({
 		queryKey: ['trending-contracts', time, activeChain],
-		queryFn: () => getContracts(activeChain, time),
+		queryFn: () => fetchTrendingContracts(activeChain, time),
 		staleTime: 60 * 60 * 1000,
 		refetchOnWindowFocus: false,
 		retry: 0
